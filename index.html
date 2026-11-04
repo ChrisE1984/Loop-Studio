@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111311">
+    <title>Looproom — make a little more</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Looproom home">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span>looproom<span class="brand-dot">.</span></span>
+        </a>
+        <div class="project-name">
+          <span class="project-indicator"></span>
+          <span>Untitled session</span>
+          <button class="icon-button project-edit" aria-label="Rename session" title="Rename session">⌄</button>
+        </div>
+        <div class="topbar-actions">
+          <button class="subtle-button audio-input-button" id="audio-input-open" aria-label="Choose audio input"><span class="audio-input-icon">◉</span><span id="audio-input-label">Audio input</span></button>
+          <button class="subtle-button" id="midi-connect"><span class="midi-icon">⌘</span><span id="midi-label">Connect MIDI</span></button>
+          <button class="icon-button help-button" id="help-button" aria-label="Help" title="About Looproom">?</button>
+          <div class="avatar" aria-label="Local session">Y</div>
+        </div>
+      </header>
+
+      <main>
+        <section class="session-heading">
+          <div>
+            <p class="eyebrow"><span class="live-dot"></span> YOUR LITTLE STUDIO</p>
+            <h1>Make a little <span>more.</span></h1>
+            <p class="heading-copy">Layer a sound. Find a rhythm. See where it goes.</p>
+          </div>
+          <button class="save-button" id="save-session"><span aria-hidden="true">↥</span> Export mix</button>
+        </section>
+
+        <section class="transport" aria-label="Session controls">
+          <div class="transport-main">
+            <button class="transport-button play-all" id="play-all" aria-label="Play all tracks" title="Play all tracks">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 12 7-12 7z"/></svg>
+            </button>
+            <button class="transport-button stop-all" id="stop-all" aria-label="Stop all tracks" title="Stop all tracks">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>
+            </button>
+            <div class="transport-divider"></div>
+            <div class="tempo-control">
+              <span class="control-label">TEMPO</span>
+              <div class="stepper">
+                <button id="tempo-down" aria-label="Decrease tempo">−</button>
+                <input id="tempo" aria-label="Tempo in beats per minute" type="number" min="40" max="220" value="92">
+                <button id="tempo-up" aria-label="Increase tempo">+</button>
+              </div>
+              <span class="tempo-unit">BPM</span>
+            </div>
+            <div class="transport-divider short-divider"></div>
+            <label class="bars-control">
+              <span class="control-label">LOOP</span>
+              <select id="loop-bars" aria-label="Loop length">
+                <option value="1">1 bar</option>
+                <option value="2" selected>2 bars</option>
+                <option value="4">4 bars</option>
+                <option value="8">8 bars</option>
+              </select>
+            </label>
+            <button class="metronome-button" id="metronome-toggle" aria-pressed="false"><span class="metronome-glyph">⌁</span><span>Click</span><span class="toggle-track"><i></i></span></button>
+          </div>
+          <div class="transport-status">
+            <span class="status-light" id="transport-light"></span>
+            <span id="transport-label">READY WHEN YOU ARE</span>
+          </div>
+          <div class="master-meter" aria-label="Master audio level"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        </section>
+
+        <section class="tracks-section" aria-label="Tracks">
+          <div class="section-heading">
+            <div class="tracks-title">
+              <h2>Your tracks</h2>
+              <span class="track-count" id="track-count">0</span>
+            </div>
+            <div class="track-legend"><span class="legend-audio"></span> Audio <span class="legend-midi"></span> MIDI</div>
+          </div>
+          <div class="timeline-ruler" id="timeline-ruler" aria-hidden="true">
+            <span class="ruler-label">BAR</span>
+            <div class="ruler-bars" id="ruler-bars"></div>
+          </div>
+          <div class="track-list" id="track-list"></div>
+          <button class="add-track-button" id="add-track">
+            <span class="add-track-plus">+</span>
+            <span><strong>Add a track</strong><small>Audio or MIDI — your call</small></span>
+            <span class="add-track-hint">A</span>
+          </button>
+        </section>
+
+        <section class="bottom-note">
+          <span class="note-sparkle">✳</span>
+          <span><strong>A note on instruments:</strong> Audio tracks loop the sound you record. MIDI tracks can play bass, drums, keys, or a soft pad from the same controller. Set tempo and loop length before the first take; they lock once a loop is recorded so the tracks stay in sync.</span>
+        </section>
+      </main>
+      <footer><span>MADE FOR THE MOMENT BEFORE THE IDEA DISAPPEARS.</span><span>LOOPROOM <i>·</i> LOCAL SESSION</span></footer>
+    </div>
+
+    <dialog id="add-track-dialog" class="modal">
+      <form method="dialog">
+        <button class="modal-close" aria-label="Close">×</button>
+        <p class="eyebrow">MAKE SOME ROOM</p>
+        <h2>What are we adding?</h2>
+        <p class="modal-copy">Each track gets its own loop and controls.</p>
+        <div class="track-choice-list">
+          <button class="track-choice" type="button" data-kind="audio">
+            <span class="choice-icon audio-choice">◉</span><span><strong>Audio track</strong><small>Record a guitar, voice, or anything with a mic or audio interface.</small></span><span class="choice-arrow">↗</span>
+          </button>
+          <button class="track-choice" type="button" data-kind="midi">
+            <span class="choice-icon midi-choice">⌘</span><span><strong>MIDI instrument</strong><small>Record a controller, then choose bass, drums, keys, or pad.</small></span><span class="choice-arrow">↗</span>
+          </button>
+        </div>
+        <p class="modal-footnote">Audio recording needs microphone permission. MIDI input is supported in compatible browsers.</p>
+      </form>
+    </dialog>
+
+    <dialog id="help-dialog" class="modal help-modal">
+      <form method="dialog">
+        <button class="modal-close" aria-label="Close">×</button>
+        <p class="eyebrow">A QUICK NOTE</p>
+        <h2>One instrument.<br>More possibilities.</h2>
+        <p class="modal-copy">Layer as many performances from the same instrument as you like. Audio tracks keep the sound you played. MIDI tracks can send the same controller notes to different built-in sounds, so one bass controller can play bass on one track and drums on another.</p>
+        <p class="modal-copy">For guitar or bass, connect to an instrument/Hi-Z input on a USB audio interface, then choose that interface under Audio input in Looproom. A passive AUX-to-USB cable may not digitize the signal or provide the right instrument input.</p>
+        <p class="modal-copy">Loops sync to the shared tempo. Stop pauses a track; restart brings it back at the next bar. Your session lives in this tab; export a WAV mix to keep a recording.</p>
+        <button class="got-it-button">Got it</button>
+      </form>
+    </dialog>
+    <dialog id="audio-input-dialog" class="modal">
+      <form method="dialog">
+        <button class="modal-close" aria-label="Close">×</button>
+        <p class="eyebrow">RECORDING SETUP</p>
+        <h2>Choose an audio input</h2>
+        <p class="modal-copy">Pick the USB audio device, interface, or microphone you want Looproom to record from. This selection is used directly for new audio tracks.</p>
+        <label class="input-picker-label" for="audio-input-select">RECORD FROM</label>
+        <select class="audio-input-select" id="audio-input-select" aria-label="Audio recording input">
+          <option value="">System default input</option>
+        </select>
+        <div class="input-picker-actions">
+          <span id="audio-input-status" class="input-picker-status">Device names may need microphone permission.</span>
+          <button class="scan-inputs-button" type="button" id="scan-audio-inputs">Find devices</button>
+        </div>
+        <p class="modal-footnote">Guitar and bass typically need an audio interface with an instrument/Hi-Z input. A passive AUX-to-USB cable won't work unless it contains a compatible USB audio converter. The browser may remember permission for this site.</p>
+      </form>
+    </dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
