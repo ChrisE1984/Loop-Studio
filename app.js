@@ -150,6 +150,12 @@ function addTrack(kind) {
     instrument: kind === "audio" ? "audio" : "keys",
     volume: 0.8,
     muted: false,
+    effects: {
+      chorus: { on: false, mix: 35, rate: 0.8, depth: 35 },
+      distortion: { on: false, amount: 35 },
+      flanger: { on: false, mix: 35, rate: 0.25, depth: 35 },
+      echo: { on: false, mix: 30, time: 0.32, feedback: 35 },
+    },
     recording: false,
     playing: false,
     buffer: null,
@@ -209,6 +215,42 @@ function midiNotesMarkup(track) {
   }).join("");
 }
 
+function effectsMarkup(track) {
+  const effectMarkup = (key, label, controls) => `
+    <div class="effect-row">
+      <label class="effect-toggle">
+        <input type="checkbox" data-effect="${key}" data-effect-control="on" ${track.effects[key].on ? "checked" : ""}>
+        <span>${label}</span>
+      </label>
+      ${controls.map((control) => `
+        <label class="effect-control">
+          <span>${control.label}</span>
+          <input type="range" min="${control.min}" max="${control.max}" step="${control.step}" value="${track.effects[key][control.key]}" data-effect="${key}" data-effect-control="${control.key}">
+          <b>${track.effects[key][control.key]}${control.unit}</b>
+        </label>`).join("")}
+    </div>`;
+  return [
+    effectMarkup("chorus", "Chorus", [
+      { key: "mix", label: "Mix", min: 0, max: 100, step: 1, unit: "%" },
+      { key: "rate", label: "Rate", min: 0.1, max: 3, step: 0.1, unit: "Hz" },
+      { key: "depth", label: "Depth", min: 0, max: 100, step: 1, unit: "%" },
+    ]),
+    effectMarkup("distortion", "Distortion", [
+      { key: "amount", label: "Drive", min: 0, max: 100, step: 1, unit: "%" },
+    ]),
+    effectMarkup("flanger", "Flanger", [
+      { key: "mix", label: "Mix", min: 0, max: 100, step: 1, unit: "%" },
+      { key: "rate", label: "Rate", min: 0.05, max: 2, step: 0.05, unit: "Hz" },
+      { key: "depth", label: "Depth", min: 0, max: 100, step: 1, unit: "%" },
+    ]),
+    effectMarkup("echo", "Echo", [
+      { key: "mix", label: "Mix", min: 0, max: 100, step: 1, unit: "%" },
+      { key: "time", label: "Time", min: 0.08, max: 1, step: 0.01, unit: "s" },
+      { key: "feedback", label: "Feedback", min: 0, max: 80, step: 1, unit: "%" },
+    ]),
+  ].join("");
+}
+
 function renderTracks() {
   $("#track-count").textContent = state.tracks.length;
   trackList.innerHTML = state.tracks.map((track, index) => {
@@ -241,11 +283,16 @@ function renderTracks() {
         <div class="track-bottom">
           <button class="mute-button ${track.muted ? "muted" : ""}" data-action="mute" aria-label="${track.muted ? "Unmute track" : "Mute track"}" title="${track.muted ? "Unmute track" : "Mute track"}">◖</button>
           <input class="volume-slider" type="range" min="0" max="1" step="0.01" value="${track.volume}" aria-label="Track volume">
+          <button class="fx-button ${Object.values(track.effects).some((effect) => effect.on) ? "has-effects" : ""}" data-action="effects" aria-expanded="false" aria-label="Open effects for ${escapeHtml(track.name)}" title="Track effects">FX</button>
           <span class="track-state">${stateText}</span>
         </div>
       </div>
       <div class="clip-area" aria-label="${hasClip ? "Recorded loop" : "Empty loop"}">
         <div class="clip-grid" style="grid-template-columns:repeat(${Number(loopBars.value)},1fr)">${Array.from({ length: Number(loopBars.value) }, () => "<span></span>").join("")}</div>${clip}
+      </div>
+      <div class="effects-panel" hidden>
+        <div class="effects-heading"><span>Track effects</span><button type="button" data-action="effects-close" aria-label="Close effects">×</button></div>
+        ${effectsMarkup(track)}
       </div>
     </article>`;
   }).join("");
@@ -314,17 +361,14 @@ function stopTrack(track) {
 function startAudioTrack(track, when, context) {
   if (!track.buffer) return;
   const source = context.createBufferSource();
-  const gain = context.createGain();
   source.buffer = track.buffer;
   source.loop = true;
   source.loopStart = 0;
   source.loopEnd = Math.min(track.buffer.duration, audioLoopDuration(track));
-  gain.gain.value = track.muted ? 0 : track.volume;
-  source.connect(gain);
-  gain.connect(context.destination);
+  const input = buildTrackEffectChain(context, track, context.destination);
+  source.connect(input);
   source.start(when);
   track.source = source;
-  track.gain = gain;
   track.playStartTime = when;
   track.playing = true;
 }
@@ -332,10 +376,7 @@ function startAudioTrack(track, when, context) {
 function startTrack(track, when, context) {
   if (track.kind === "audio") startAudioTrack(track, when, context);
   else {
-    if (!track.gain || track.gain.context !== context) {
-      track.gain = context.createGain();
-      track.gain.connect(context.destination);
-    }
+    buildTrackEffectChain(context, track, context.destination);
     track.gain.gain.setValueAtTime(track.muted ? 0 : track.volume, when);
     track.playing = true;
     track.playStartTime = when;
@@ -439,6 +480,132 @@ function playInstrument(context, instrument, note, velocity, when, duration = 0.
   gain.connect(output);
   oscillator.start(when);
   oscillator.stop(when + Math.max(duration, attack + 0.09));
+}
+
+function makeDistortionCurve(amount) {
+  const samples = 2048;
+  const curve = new Float32Array(samples);
+  const drive = Math.max(1, amount * 30 + 1);
+  for (let index = 0; index < samples; index += 1) {
+    const x = index * 2 / (samples - 1) - 1;
+    curve[index] = ((3 + drive) * x * 20 * Math.PI / 180) / (Math.PI + drive * Math.abs(x));
+  }
+  return curve;
+}
+
+function appendParallelEffect(context, input, wetFactory, mix) {
+  const dryGain = context.createGain();
+  const wetGain = context.createGain();
+  const output = context.createGain();
+  const wetNode = wetFactory(output);
+  const wetAmount = Math.max(0, Math.min(1, mix));
+  dryGain.gain.value = 1 - wetAmount;
+  wetGain.gain.value = wetAmount;
+  input.connect(dryGain);
+  dryGain.connect(output);
+  input.connect(wetNode);
+  wetNode.connect(wetGain);
+  wetGain.connect(output);
+  return { output, dryGain, wetGain, wetNode };
+}
+
+function appendTrackEffect(context, track, input, key) {
+  const settings = track.effects[key];
+  if (!settings.on) return input;
+  if (key === "distortion") {
+    const shaper = context.createWaveShaper();
+    shaper.curve = makeDistortionCurve(settings.amount);
+    shaper.oversample = "4x";
+    input.connect(shaper);
+    return shaper;
+  }
+  if (key === "chorus" || key === "flanger") {
+    const delay = context.createDelay(0.1);
+    const lfo = context.createOscillator();
+    const depth = context.createGain();
+    const base = key === "chorus" ? 0.018 : 0.004;
+    const depthAmount = (key === "chorus" ? 0.004 : 0.002) * settings.depth / 100;
+    delay.delayTime.value = base;
+    depth.gain.value = depthAmount;
+    lfo.frequency.value = settings.rate;
+    lfo.connect(depth);
+    depth.connect(delay.delayTime);
+    lfo.start();
+    const stage = appendParallelEffect(context, input, (effectOutput) => delay, settings.mix / 100);
+    stage.baseDelay = base;
+    stage.depth = depth;
+    stage.lfo = lfo;
+    stage.type = key;
+    return stage.output;
+  }
+  if (key === "echo") {
+    const delay = context.createDelay(2);
+    const feedback = context.createGain();
+    const stage = appendParallelEffect(context, input, () => delay, settings.mix / 100);
+    delay.delayTime.value = settings.time;
+    feedback.gain.value = settings.feedback / 100;
+    delay.connect(feedback);
+    feedback.connect(delay);
+    stage.feedback = feedback;
+    stage.echoDelay = delay;
+    stage.type = key;
+    return stage.output;
+  }
+  return input;
+}
+
+function buildTrackEffectChain(context, track, destination) {
+  if (!track.gain || track.gain.context !== context) {
+    track.gain = context.createGain();
+  } else {
+    track.gain.disconnect();
+  }
+  track.gain.gain.value = track.muted ? 0 : track.volume;
+  let current = track.gain;
+  track.effectNodes = [];
+  ["chorus", "distortion", "flanger", "echo"].forEach((key) => {
+    if (!track.effects[key].on) return;
+    const settings = track.effects[key];
+    if (key === "distortion") {
+      const node = context.createWaveShaper();
+      node.curve = makeDistortionCurve(settings.amount);
+      node.oversample = "4x";
+      current.connect(node);
+      track.effectNodes.push({ type: key, node });
+      current = node;
+      return;
+    }
+    if (key === "chorus" || key === "flanger") {
+      const delay = context.createDelay(0.1);
+      const lfo = context.createOscillator();
+      const depth = context.createGain();
+      const base = key === "chorus" ? 0.018 : 0.004;
+      const depthAmount = (key === "chorus" ? 0.004 : 0.002) * settings.depth / 100;
+      delay.delayTime.value = base;
+      depth.gain.value = depthAmount;
+      lfo.frequency.value = settings.rate;
+      lfo.connect(depth);
+      depth.connect(delay.delayTime);
+      lfo.start();
+      const stage = appendParallelEffect(context, current, () => delay, settings.mix / 100);
+      track.effectNodes.push({ type: key, node: stage.output, dryGain: stage.dryGain, wetGain: stage.wetGain, delay, depth, lfo });
+      current = stage.output;
+      return;
+    }
+    if (key === "echo") {
+      const delay = context.createDelay(2);
+      const feedback = context.createGain();
+      delay.delayTime.value = settings.time;
+      feedback.gain.value = settings.feedback / 100;
+      const stage = appendParallelEffect(context, current, () => delay, settings.mix / 100);
+      delay.connect(feedback);
+      feedback.connect(delay);
+      track.effectNodes.push({ type: key, node: stage.output, dryGain: stage.dryGain, wetGain: stage.wetGain, delay, feedback });
+      current = stage.output;
+    }
+  });
+  current.connect(destination);
+  return track.gain;
 }
 
 function noteDuration(track, eventIndex) {
@@ -619,10 +786,7 @@ function onMidiMessage(message) {
     }
   }
   if (isOn && track) {
-    if (!track.gain || track.gain.context !== state.context) {
-      track.gain = state.context.createGain();
-      track.gain.connect(state.context.destination);
-    }
+    buildTrackEffectChain(state.context, track, state.context.destination);
     track.gain.gain.setTargetAtTime(track.muted ? 0 : track.volume, state.context.currentTime, 0.015);
     playInstrument(state.context, instrumentFor(track), note, velocity, state.context.currentTime, 0.18, track.gain);
   }
@@ -749,21 +913,55 @@ async function exportMix() {
   const context = new OfflineContext(2, Math.ceil(seconds * sampleRate), sampleRate);
   tracks.forEach((track) => {
     if (track.muted) return;
-    const gain = context.createGain();
-    gain.gain.value = track.volume;
-    gain.connect(context.destination);
+    const input = context.createGain();
+    input.gain.value = track.volume;
+    let current = input;
+    ["chorus", "distortion", "flanger", "echo"].forEach((key) => {
+      if (!track.effects[key].on) return;
+      const settings = track.effects[key];
+      if (key === "distortion") {
+        const shaper = context.createWaveShaper();
+        shaper.curve = makeDistortionCurve(settings.amount);
+        shaper.oversample = "4x";
+        current.connect(shaper);
+        current = shaper;
+      } else if (key === "chorus" || key === "flanger") {
+        const delay = context.createDelay(0.1);
+        const lfo = context.createOscillator();
+        const depth = context.createGain();
+        const base = key === "chorus" ? 0.018 : 0.004;
+        delay.delayTime.value = base;
+        depth.gain.value = (key === "chorus" ? 0.004 : 0.002) * settings.depth / 100;
+        lfo.frequency.value = settings.rate;
+        lfo.connect(depth);
+        depth.connect(delay.delayTime);
+        lfo.start();
+        const stage = appendParallelEffect(context, current, () => delay, settings.mix / 100);
+        current = stage.output;
+      } else if (key === "echo") {
+        const delay = context.createDelay(2);
+        const feedback = context.createGain();
+        delay.delayTime.value = settings.time;
+        feedback.gain.value = settings.feedback / 100;
+        const stage = appendParallelEffect(context, current, () => delay, settings.mix / 100);
+        delay.connect(feedback);
+        feedback.connect(delay);
+        current = stage.output;
+      }
+    });
+    current.connect(context.destination);
     if (track.buffer) {
       const source = context.createBufferSource();
       source.buffer = track.buffer;
       source.loop = true;
       source.loopEnd = Math.min(track.buffer.duration, seconds);
-      source.connect(gain);
+      source.connect(input);
       source.start(0);
     } else {
       track.events.forEach((event, index) => {
         if (event.type !== "on") return;
         const duration = durationForMidiEvent(track, index);
-        playInstrument(context, instrumentFor(track), event.note, event.velocity, event.time, duration, gain);
+        playInstrument(context, instrumentFor(track), event.note, event.velocity, event.time, duration, input);
       });
     }
   });
@@ -879,7 +1077,15 @@ trackList.addEventListener("click", (event) => {
   const track = getTrack(button.closest(".track-card").dataset.id);
   if (!track) return;
   const action = button.dataset.action;
-  if (action === "record") {
+  if (action === "effects") {
+    const panel = button.closest(".track-card").querySelector(".effects-panel");
+    panel.hidden = !panel.hidden;
+    button.setAttribute("aria-expanded", String(!panel.hidden));
+  } else if (action === "effects-close") {
+    const card = button.closest(".track-card");
+    card.querySelector(".effects-panel").hidden = true;
+    card.querySelector("[data-action='effects']").setAttribute("aria-expanded", "false");
+  } else if (action === "record") {
     if (track.recording) {
       stopTrack(track);
       return;
@@ -907,7 +1113,22 @@ trackList.addEventListener("input", (event) => {
   if (!card) return;
   const track = getTrack(card.dataset.id);
   if (!track) return;
-  if (event.target.matches(".track-name")) {
+  if (event.target.dataset.effect) {
+    const key = event.target.dataset.effect;
+    const control = event.target.dataset.effectControl;
+    if (control !== "on") {
+      track.effects[key][control] = Number(event.target.value);
+      const valueLabel = event.target.nextElementSibling;
+      if (valueLabel) {
+        const unit = key === "echo" && control === "time" ? "s"
+          : key === "chorus" && control === "rate" ? "Hz"
+          : key === "flanger" && control === "rate" ? "Hz"
+          : "%";
+        valueLabel.textContent = `${event.target.value}${unit}`;
+      }
+      if (state.context && track.gain) buildTrackEffectChain(state.context, track, state.context.destination);
+    }
+  } else if (event.target.matches(".track-name")) {
     track.name = event.target.value;
     event.target.closest(".track-card").querySelector(".delete-track").setAttribute("aria-label", `Delete ${track.name || "track"}`);
   } else if (event.target.matches(".volume-slider")) {
@@ -921,7 +1142,15 @@ trackList.addEventListener("change", (event) => {
   if (!card) return;
   const track = getTrack(card.dataset.id);
   if (!track) return;
-  if (event.target.matches(".instrument-select")) track.instrument = event.target.value;
+  if (event.target.dataset.effect) {
+    const key = event.target.dataset.effect;
+    const control = event.target.dataset.effectControl;
+    if (control === "on") {
+      track.effects[key].on = event.target.checked;
+      if (state.context) buildTrackEffectChain(state.context, track, state.context.destination);
+      card.querySelector("[data-action='effects']").classList.toggle("has-effects", Object.values(track.effects).some((effect) => effect.on));
+    }
+  } else if (event.target.matches(".instrument-select")) track.instrument = event.target.value;
   if (event.target.matches(".track-name")) {
     track.name = track.name.trim() || `Track ${track.id}`;
     renderTracks();

@@ -117,7 +117,7 @@ h2 { margin: 0; font: 600 18px var(--display); letter-spacing: -.4px; }
 .ruler-bars { flex: 1; display: grid; height: 100%; align-items: center; }
 .ruler-bars span { height: 100%; display: flex; align-items: center; padding-left: 9px; border-left: 1px solid #343832; }
 .track-list { display: flex; flex-direction: column; gap: 8px; padding-top: 9px; }
-.track-card { min-height: 82px; display: flex; align-items: stretch; border: 1px solid #2c302b; border-radius: 8px; background: #191c19; overflow: hidden; transition: border-color .15s, opacity .15s; }
+.track-card { position: relative; min-height: 82px; display: flex; align-items: stretch; border: 1px solid #2c302b; border-radius: 8px; background: #191c19; overflow: visible; transition: border-color .15s, opacity .15s; }
 .track-card:hover { border-color: #484e44; }
 .track-card.is-muted { opacity: .53; }
 .track-card.is-playing { border-color: #62714f; }
@@ -143,6 +143,17 @@ h2 { margin: 0; font: 600 18px var(--display); letter-spacing: -.4px; }
 .volume-slider { appearance: none; width: 62px; height: 2px; background: #454a41; cursor: pointer; }
 .volume-slider::-webkit-slider-thumb { appearance: none; width: 7px; height: 7px; border-radius: 50%; background: #bdc5b4; }
 .volume-slider::-moz-range-thumb { width: 7px; height: 7px; border: 0; border-radius: 50%; background: #bdc5b4; }
+.fx-button { height: 20px; padding: 0 6px; border: 1px solid #3b4037; border-radius: 5px; background: #20231f; color: #8f9788; font: 8px var(--mono); cursor: pointer; }
+.fx-button:hover, .fx-button.has-effects { border-color: #728358; color: var(--green); }
+.effects-panel { position: absolute; z-index: 8; right: 9px; top: 68px; width: 330px; max-height: 360px; overflow-y: auto; padding: 11px; border: 1px solid #414938; border-radius: 8px; background: #1d211c; box-shadow: 0 16px 40px #0009; }
+.effects-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; color: #bfc7b5; font: 600 10px var(--sans); }
+.effects-heading button { border: 0; background: transparent; color: #858d7e; cursor: pointer; }
+.effect-row { display: grid; gap: 6px; padding: 8px 0; border-top: 1px solid #30352e; }
+.effect-toggle { display: flex; gap: 7px; align-items: center; color: #dfe5d7; font-size: 11px; font-weight: 600; }
+.effect-toggle input { accent-color: var(--green); }
+.effect-control { display: grid; grid-template-columns: 48px 1fr 38px; align-items: center; gap: 7px; color: #929a8b; font-size: 9px; }
+.effect-control input { min-width: 0; accent-color: #a9c66f; }
+.effect-control b { text-align: right; color: #b9c0b1; font: 8px var(--mono); }
 .track-state { color: #777e73; font: 8px var(--mono); letter-spacing: .25px; margin-left: auto; white-space: nowrap; }
 .track-card.is-playing .track-state { color: var(--green); }
 .track-card.is-recording .track-state { color: #ff8876; }
